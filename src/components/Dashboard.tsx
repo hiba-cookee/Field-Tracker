@@ -73,7 +73,7 @@ export default function Dashboard() {
           timestamp: item.timestamp
         })).reverse();
         
-        setHistory(trace.slice(0, 30));
+        setHistory(trace.slice(0, 500));
       } else {
         setLatestData({ latitude: null, longitude: null, timestamp: null });
         setHistory([]);
