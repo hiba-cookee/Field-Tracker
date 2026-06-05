@@ -11,59 +11,99 @@ import {
 import L from 'leaflet'
 import { Map as MapIcon, Globe, Locate } from 'lucide-react'
 
+// Helper to calculate bearing between two coordinates
+function getBearing(from: [number, number], to: [number, number]): number {
+  const lat1 = (from[0] * Math.PI) / 180;
+  const lon1 = (from[1] * Math.PI) / 180;
+  const lat2 = (to[0] * Math.PI) / 180;
+  const lon2 = (to[1] * Math.PI) / 180;
+
+  const dLon = lon2 - lon1;
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  const brng = (Math.atan2(y, x) * 180) / Math.PI;
+  return (brng + 360) % 360;
+}
+
+// Helper to create custom rotated arrow DivIcon
+const createArrowIcon = (bearing: number, color: string, size: number = 20) => {
+  return L.divIcon({
+    className: 'custom-arrow-leaflet-icon',
+    html: `
+      <div style="transform: rotate(${bearing}deg); width: ${size}px; height: ${size}px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0px 1.5px 3px rgba(0,0,0,0.45));">
+        <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L20 19L12 15L4 19L12 2Z" fill="${color}" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    `,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2]
+  });
+};
+
 // Component to capture manual map dragging/zooming/panning
 function MapEventsHandler({ onMove }: { onMove: () => void }) {
-  const [isReady, setIsReady] = useState(false)
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setIsReady(true)
-    }, 1500) // 1.5 second delay to ignore map initialization events
-    return () => clearTimeout(timer)
-  }, [])
+      setIsReady(true);
+    }, 1500); // 1.5 second delay to ignore map initialization events
+    return () => clearTimeout(timer);
+  }, []);
 
   useMapEvents({
     dragstart: () => {
-      if (isReady) onMove()
+      if (isReady) onMove();
     },
     zoomstart: (e) => {
-      if (isReady && (e as any).originalEvent) onMove()
+      if (isReady && (e as any).originalEvent) onMove();
     }
-  })
-  return null
+  });
+  return null;
 }
 
 interface MapProps {
-  center: [number, number]
-  path: [number, number][]
-  isActive: boolean
-  theme?: 'dark' | 'light'
+  center: [number, number];
+  path: [number, number][];
+  isActive: boolean;
+  theme?: 'dark' | 'light';
+  hasData?: boolean;
 }
 
 export default function Map({
   center,
   path,
   isActive,
-  theme = 'dark'
+  theme = 'dark',
+  hasData = false
 }: MapProps) {
-  const [map, setMap] = useState<L.Map | null>(null)
-  const [mapType, setMapType] = useState<'osm' | 'satellite'>('osm')
-  const [userHasMoved, setUserHasMoved] = useState(false)
-  const isLight = theme === 'light'
+  const [map, setMap] = useState<L.Map | null>(null);
+  const [mapType, setMapType] = useState<'osm' | 'satellite'>('osm');
+  const [userHasMoved, setUserHasMoved] = useState(false);
+  const [initialCentered, setInitialCentered] = useState(false);
+  const isLight = theme === 'light';
 
-  // Auto-recenter when active and user hasn't manually moved the map
+  // Auto-recenter when active and user hasn't manually moved, OR center initially on first loaded coordinate
   useEffect(() => {
-    if (isActive && !userHasMoved && map && center && center[0] !== null && center[1] !== null) {
-      map.panTo(center, { animate: true, duration: 1.0 })
+    if (map && center && center[0] !== null && center[1] !== null) {
+      if (hasData && !initialCentered) {
+        map.panTo(center, { animate: true, duration: 1.0 });
+        setInitialCentered(true);
+      } else if (isActive && !userHasMoved) {
+        map.panTo(center, { animate: true, duration: 1.0 });
+      }
     }
-  }, [center, isActive, userHasMoved, map])
+  }, [center, isActive, userHasMoved, map, initialCentered, hasData]);
 
   const handleRecenter = () => {
-    setUserHasMoved(false)
+    setUserHasMoved(false);
     if (map && center && center[0] !== null && center[1] !== null) {
-      map.panTo(center, { animate: true, duration: 1.0 })
+      map.panTo(center, { animate: true, duration: 1.0 });
     }
-  }
+  };
 
   // Custom pulsing icons using HTML/CSS classes from globals.css
   const customActiveIcon =
@@ -205,6 +245,23 @@ export default function Map({
           const isStart = path.length > 1 && idx === path.length - 1;
           const isEnd = path.length > 1 && idx === 0 && !isActive;
 
+          // Determine if we should render this marker
+          const isIntermediate = !isStart && !isEnd;
+          const step = path.length > 30 ? Math.ceil(path.length / 15) : 1;
+          const shouldRender = isStart || isEnd || (isIntermediate && (idx % step === 0));
+
+          if (!shouldRender) return null;
+
+          // Calculate bearing
+          let bearing = 0;
+          if (path.length > 1) {
+            if (idx > 0) {
+              bearing = getBearing(path[idx], path[idx - 1]);
+            } else {
+              bearing = getBearing(path[1], path[0]);
+            }
+          }
+
           // Start: green/emerald (#10b981), End: rose-red (#f43f5e)
           const fillColor = isStart 
             ? '#10b981' 
@@ -214,26 +271,24 @@ export default function Map({
                 ? '#f59e0b' 
                 : '#10b981';
 
-          const radius = (isStart || isEnd) ? 10 : 8;
-          const weight = (isStart || isEnd) ? 3 : 2.5;
+          const size = (isStart || isEnd) ? 24 : 16;
+          const arrowIcon = typeof window !== 'undefined'
+            ? createArrowIcon(bearing, fillColor, size)
+            : null;
+
+          if (!arrowIcon) return null;
 
           return (
-            <CircleMarker
-              key={`node-${idx}-${point[0]}-${point[1]}`}
-              center={point}
-              radius={radius}
-              pathOptions={{
-                color: '#ffffff', // White border for high-contrast visibility
-                fillColor: fillColor,
-                fillOpacity: 1.0,
-                weight: weight
-              }}
+            <Marker
+              key={`arrow-${idx}-${point[0]}-${point[1]}`}
+              position={point}
+              icon={arrowIcon}
             >
               {isStart && (
                 <Tooltip
                   permanent
                   direction="top"
-                  offset={[0, -5]}
+                  offset={[0, -10]}
                   className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider select-none border shadow-md font-mono ${
                     isLight
                       ? 'bg-white/95 border-zinc-200 text-zinc-800'
@@ -247,7 +302,7 @@ export default function Map({
                 <Tooltip
                   permanent
                   direction="top"
-                  offset={[0, -5]}
+                  offset={[0, -10]}
                   className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider select-none border shadow-md font-mono ${
                     isLight
                       ? 'bg-white/95 border-zinc-200 text-rose-600'
@@ -257,7 +312,7 @@ export default function Map({
                   End
                 </Tooltip>
               )}
-            </CircleMarker>
+            </Marker>
           );
         })}
 
