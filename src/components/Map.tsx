@@ -6,6 +6,7 @@ import {
   Polyline,
   CircleMarker,
   Tooltip,
+  useMap,
   useMapEvents
 } from 'react-leaflet'
 import L from 'leaflet'
@@ -44,8 +45,15 @@ const createArrowIcon = (bearing: number, color: string, size: number = 20) => {
 };
 
 // Component to capture manual map dragging/zooming/panning
-function MapEventsHandler({ onMove }: { onMove: () => void }) {
+function MapEventsHandler({ 
+  onMove,
+  onZoomChange
+}: { 
+  onMove: () => void;
+  onZoomChange: (zoom: number) => void;
+}) {
   const [isReady, setIsReady] = useState(false);
+  const map = useMap();
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -60,6 +68,9 @@ function MapEventsHandler({ onMove }: { onMove: () => void }) {
     },
     zoomstart: (e) => {
       if (isReady && (e as any).originalEvent) onMove();
+    },
+    zoomend: () => {
+      if (isReady && map) onZoomChange(map.getZoom());
     }
   });
   return null;
@@ -71,6 +82,7 @@ interface MapProps {
   isActive: boolean;
   theme?: 'dark' | 'light';
   hasData?: boolean;
+  sessionId?: string | null;
 }
 
 export default function Map({
@@ -78,13 +90,21 @@ export default function Map({
   path,
   isActive,
   theme = 'dark',
-  hasData = false
+  hasData = false,
+  sessionId = null
 }: MapProps) {
   const [map, setMap] = useState<L.Map | null>(null);
   const [mapType, setMapType] = useState<'osm' | 'satellite'>('osm');
   const [userHasMoved, setUserHasMoved] = useState(false);
   const [initialCentered, setInitialCentered] = useState(false);
+  const [zoom, setZoom] = useState(18);
   const isLight = theme === 'light';
+
+  // Reset centering state when the active session changes
+  useEffect(() => {
+    setInitialCentered(false);
+    setUserHasMoved(false);
+  }, [sessionId]);
 
   // Auto-recenter when active and user hasn't manually moved, OR center initially on first loaded coordinate
   useEffect(() => {
@@ -165,7 +185,7 @@ export default function Map({
             mapType === 'osm'
               ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-500/20'
               : isLight
-                ? 'text-zinc-650 hover:text-zinc-950 hover:bg-zinc-100'
+                ? 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
                 : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/5'
           }`}
         >
@@ -178,7 +198,7 @@ export default function Map({
             mapType === 'satellite'
               ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-500/20'
               : isLight
-                ? 'text-zinc-650 hover:text-zinc-950 hover:bg-zinc-100'
+                ? 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
                 : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/5'
           }`}
         >
@@ -237,8 +257,11 @@ export default function Map({
           />
         )}
 
-        {/* Detect user manual panning/zooming to pause auto-recenter */}
-        <MapEventsHandler onMove={() => setUserHasMoved(true)} />
+        {/* Detect user manual panning/zooming to pause auto-recenter and capture zoom changes */}
+        <MapEventsHandler 
+          onMove={() => setUserHasMoved(true)} 
+          onZoomChange={(z) => setZoom(z)}
+        />
 
         {/* Previous path coordinate indicators */}
         {path.map((point, idx) => {
@@ -271,12 +294,23 @@ export default function Map({
                 ? '#f59e0b' 
                 : '#10b981';
 
-          const size = (isStart || isEnd) ? 24 : 16;
+          // Dynamic scaling of arrow sizes based on map zoom level
+          const baseSize = (isStart || isEnd) ? 24 : 16;
+          let size = baseSize;
+          if (zoom < 18) {
+            size = Math.max(12, Math.round(baseSize * Math.pow(0.86, 18 - zoom)));
+          } else if (zoom > 18) {
+            size = Math.min(32, Math.round(baseSize * Math.pow(1.15, zoom - 18)));
+          }
+
           const arrowIcon = typeof window !== 'undefined'
             ? createArrowIcon(bearing, fillColor, size)
             : null;
 
           if (!arrowIcon) return null;
+
+          // Dynamic tooltip offset based on the scaled icon size
+          const tooltipOffset: [number, number] = [0, -Math.round(size / 2) - 2];
 
           return (
             <Marker
@@ -288,7 +322,7 @@ export default function Map({
                 <Tooltip
                   permanent
                   direction="top"
-                  offset={[0, -10]}
+                  offset={tooltipOffset}
                   className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider select-none border shadow-md font-mono ${
                     isLight
                       ? 'bg-white/95 border-zinc-200 text-zinc-800'
@@ -302,7 +336,7 @@ export default function Map({
                 <Tooltip
                   permanent
                   direction="top"
-                  offset={[0, -10]}
+                  offset={tooltipOffset}
                   className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider select-none border shadow-md font-mono ${
                     isLight
                       ? 'bg-white/95 border-zinc-200 text-rose-600'
