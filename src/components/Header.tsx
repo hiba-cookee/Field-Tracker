@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
-import { Compass, Sun, Moon } from "lucide-react";
+import { Compass, Sun, Moon, Users, Map } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 interface HeaderProps {
   isSimulating: boolean;
@@ -43,21 +45,43 @@ export default function Header({
       </div>
 
       {onThemeToggle && (
-        <button
-          onClick={onThemeToggle}
-          className={`p-2 rounded-xl border transition-all duration-300 cursor-pointer ${
-            isLight
-              ? "bg-zinc-100 hover:bg-zinc-200 border-zinc-200 text-zinc-800 shadow-sm"
-              : "bg-zinc-900/50 hover:bg-zinc-800 border-zinc-800 text-zinc-300"
-          }`}
-          title={isLight ? "Switch to Dark Theme" : "Switch to Light Theme"}
-        >
-          {isLight ? (
-            <Moon className="h-5 w-5" />
-          ) : (
-            <Sun className="h-5 w-5 text-amber-400 animate-spin-slow" />
-          )}
-        </button>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all duration-300 hover:scale-105 active:scale-95 ${
+              isLight
+                ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-700 shadow-sm"
+                : "bg-zinc-900/50 hover:bg-zinc-800 text-zinc-300"
+            }`}
+          >
+            <Map className="h-4 w-4" /> Live Map
+          </Link>
+          <Link
+            href="/users"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all duration-300 hover:scale-105 active:scale-95 ${
+              isLight
+                ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-700 shadow-sm"
+                : "bg-zinc-900/50 hover:bg-zinc-800 text-zinc-300"
+            }`}
+          >
+            <Users className="h-4 w-4" /> Fleet
+          </Link>
+          <button
+            onClick={onThemeToggle}
+            className={`p-2 rounded-xl border transition-all duration-300 cursor-pointer ${
+              isLight
+                ? "bg-zinc-100 hover:bg-zinc-200 border-zinc-200 text-zinc-800 shadow-sm"
+                : "bg-zinc-900/50 hover:bg-zinc-800 border-zinc-800 text-zinc-300"
+            }`}
+            title={isLight ? "Switch to Dark Theme" : "Switch to Light Theme"}
+          >
+            {isLight ? (
+              <Moon className="h-5 w-5" />
+            ) : (
+              <Sun className="h-5 w-5 text-amber-400 animate-spin-slow" />
+            )}
+          </button>
+        </div>
       )}
     </header>
   );
