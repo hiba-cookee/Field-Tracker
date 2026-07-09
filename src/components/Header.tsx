@@ -64,7 +64,7 @@ export default function Header({
                 : "bg-zinc-900/50 hover:bg-zinc-800 text-zinc-300"
             }`}
           >
-            <Users className="h-4 w-4" /> Fleet
+            <Users className="h-4 w-4" /> Field Executives
           </Link>
           <button
             onClick={onThemeToggle}
